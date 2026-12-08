@@ -360,9 +360,13 @@ experiments:
     input_mode: fragmentos
     # input_file: data/input_fragmentos/fragmentos.csv
     # input_file: data/input_fragmentos/fragmento_20_embargos_17_11.csv
-    input_file: data/input_fragmentos/fragmento_20_embargo_23_11.csv
+    # input_file: data/input_fragmentos/fragmento_20_embargo_23_11.csv
+    # input_file: data/input_fragmentos/fragmento_20_embargo_24_11.csv
+    # input_file: data/input_fragmentos/fragmento_2_12__20_embargo.csv
+    input_file: data/input_fragmentos/fragmento_80_embargo_4_12.csv
 
-    text_column: fragmento
+    # text_column: fragmento
+    text_column: contexto_embargado
 
     threshold: 0.50
 
@@ -372,9 +376,9 @@ experiments:
       cuit_cuil_embargado: 0.50
       rol_embargado: 0.50
 
-    filters:
-      categoria:
-        - Datos_Embargado
+    # filters:
+    # categoria:
+    # - Datos_Embargado
 
     metadata_columns:
       - numero_archivo
@@ -633,7 +637,9 @@ experiments:
     model: gliner2_multi
     schema: schema_v1_persona_objeto_oficio_fragmentos
     input_mode: fragmentos
-    input_file: data/input_oficios/qwen3_vl_2000_solicitud.csv
+    # input_file: data/input_oficios/qwen3_vl_2000_solicitud.csv
+    # input_file: data/input_oficios/fragmento_80_solicitud_primer_frag_5_12.csv
+    input_file: data/input_oficios/fragmento_80_solicitud_datos_solicitud_5_12.csv
     text_column: fragmento
     threshold: 0.50
     field_thresholds:
@@ -672,7 +678,8 @@ experiments:
     input_mode: fragmentos
     # input_file: data/input_oficios/fragmento_20_solicitud_17_11.csv
     # input_file: data/input_oficios/qwen3_vl_2000_solicitud_20_casos.csv
-    input_file: data/input_oficios/fragmento_37_solicitud_24_11.csv
+    # input_file: data/input_oficios/fragmento_37_solicitud_24_11.csv
+    input_file: data/input_oficios/fragmento_20_solicitud_24_11.csv
     text_column: fragmento
     threshold: 0.50
 
