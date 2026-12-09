@@ -1,0 +1,6 @@
+--Datos_Embargado--
+dni
+cuil
+cuit
+documento nacional de identidad
+cliente
