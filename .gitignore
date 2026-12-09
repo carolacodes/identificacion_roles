@@ -11,3 +11,12 @@ env/
 .env
 .DS_Store
 Thumbs.db
+
+# Datos y resultados confidenciales
+/analisis/
+/data/
+/docs/
+/jev_experimentos/
+/metricas/
+/outputs/
+/production/tests/integration/casos/
