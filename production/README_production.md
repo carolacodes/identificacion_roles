@@ -18,6 +18,74 @@ Documento (dict)
 
 Si no existen fragmentos principales, se omite GLiNER2 y se consolida una lista vacía de resultados: `NO_RESUELTO`, `suficiente=False`. No se activa revisión manual por la sola ausencia de fragmentos.
 
+### Estructura modular de producción
+
+La solución separa las responsabilidades de cada componente y conserva el extractor original como un módulo independiente.
+
+| Directorio                           | Responsabilidad                                                                              |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `config/`                            | Configuraciones centralizadas de extracción de fragmentos, modelos, esquemas y experimentos. |
+| `extraccion_fragmento_embargo_prod/` | Módulo original de extracción de fragmentos, conservado sin modificar su lógica.             |
+| `src/`                               | Módulos de adaptación, inferencia, consolidación y orquestación.                             |
+| `examples/`                          | Ejemplos de ejecución manual.                                                                |
+| `tests/`                             | Pruebas unitarias, de integración y regresión.                                               |
+
+### Responsabilidad de cada módulo de `src/`
+
+| Archivo                                   | Responsabilidad                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `config_loader.py`                        | Cargar las configuraciones YAML.                                                                  |
+| `fragment_extractor.py`                   | Integrar y ejecutar el extractor original de fragmentos.                                          |
+| `fragment_adapter.py`                     | Adaptar los fragmentos al formato de entrada de GLiNER2.                                          |
+| `data_loader.py`                          | Definir la estructura de entrada `InputRecord`.                                                   |
+| `model_loader.py`                         | Cargar el modelo de IA.                                                                           |
+| `schema_builder.py`                       | Construir los esquemas de extracción.                                                             |
+| `thresholds.py`                           | Aplicar los umbrales de confianza configurados.                                                   |
+| `inference.py`                            | Ejecutar la inferencia del modelo.                                                                |
+| `postprocess.py`                          | Procesar las predicciones de GLiNER2.                                                             |
+| `document_builder.py`                     | Agrupar los resultados por documento.                                                             |
+| `gliner_pipeline.py`                      | Coordinar la carga del modelo, los esquemas, la inferencia, el postprocesamiento y la agrupación. |
+| `consolidacion_embargos_v2.py`            | Consolidar las identidades en embargos.                                                           |
+| `consolidacion_oficios_nuevas_version.py` | Consolidar las identidades en oficios.                                                            |
+| `pipeline.py`                             | Orquestar el flujo completo de procesamiento.                                                     |
+| `run_embargos.py`                         | Exponer la función pública `procesar_embargo()`.                                                  |
+| `run_oficios.py`                          | Exponer la función pública `procesar_oficio()`.                                                   |
+
+### Comunicación entre módulos
+
+```mermaid
+flowchart TD
+    A[run_embargos.py] --> C[pipeline.py]
+    B[run_oficios.py] --> C
+    C --> D[fragment_extractor.py]
+    D --> E[Extractor original: ExtraccionFragmento.extraer]
+    E --> F[fragment_adapter.py]
+    F --> G{Hay fragmentos principales?}
+    G -->|Sí| H[gliner_pipeline.py]
+    G -->|No| I[Resultados GLiNER vacíos]
+    H --> J{Tipo de documento}
+    I --> J
+    J -->|Embargos| K[Consolidación embargos V2]
+    J -->|Oficios| L[Consolidación oficios]
+    K --> M[Resultado integral en memoria: dict]
+    L --> M
+```
+
+`pipeline.py` coordina las etapas y selecciona la consolidación correspondiente al tipo de documento. `fragment_extractor.py` importa las clases originales `ExtraccionFragmento` y `ExtractorConfig`, inicializa el extractor con los archivos de configuración y llama a `extractor.extraer(texto)`. No reemplaza el algoritmo original. El adaptador transforma los fragmentos principales en registros `InputRecord` para GLiNER2, conservando los metadatos necesarios.
+
+### Ventajas de la modularización
+
+- **Mantenibilidad:** permite modificar la consolidación sin modificar el extractor, siempre que se mantengan los contratos entre módulos.
+- **Reutilización:** embargos y oficios comparten los módulos de adaptación e inferencia.
+- **Configurabilidad:** los parámetros de extracción e inferencia pueden ajustarse mediante los archivos YAML.
+- **Testabilidad:** permite probar los componentes de forma independiente y también el flujo integral.
+- **Integración:** un sistema externo puede utilizar las dos funciones públicas sin ejecutar manualmente las etapas internas.
+- **Separación de responsabilidades:** el extractor original se conserva separado de la lógica de identificación de roles.
+
+### Tipo de arquitectura y acoplamiento
+
+La implementación utiliza una arquitectura modular monolítica: los módulos tienen responsabilidades diferenciadas, pero se ejecutan dentro del mismo proceso de Python y mantienen dependencias entre sí. No son microservicios ni requieren comunicación mediante APIs HTTP. Esta organización simplifica la integración y permite intercambiar datos en memoria sin generar archivos intermedios. No implica un desacoplamiento completo ni garantiza que los componentes puedan sustituirse sin adaptar sus interfaces.
+
 ## Instalación
 
 Desde la raíz de `identificacion_roles`, con Python (entorno probado: 3.13.1 en Windows):
@@ -33,6 +101,62 @@ python -m pip install -r production/requirements-dev.txt
 ```
 
 Dependencias directas de producción: `gliner2[local]`, `PyYAML`. Desarrollo: `pytest`. El modelo `fastino/gliner2-multi-v1` puede requerir descarga inicial. Se utiliza CPU por defecto. La instalación reducida aún no fue comprobada en un entorno virtual limpio; `pip check` no detectó conflictos en el entorno existente.
+
+## Guía rápida de ejecución
+
+### 1. Descargar el repositorio
+
+```bash
+git clone https://github.com/carolacodes/identificacion_roles.git
+cd identificacion_roles
+```
+
+### 2. Instalar las dependencias
+
+Desde la raíz del repositorio:
+
+```bash
+python -m pip install -r production/requirements.txt
+```
+
+### 3. Ejecutar un ejemplo de embargo
+
+```bash
+python -m production.examples.probar_embargo
+```
+
+### 4. Ejecutar un ejemplo de oficio
+
+```bash
+python -m production.examples.probar_oficio
+```
+
+Los ejemplos ejecutan automáticamente el flujo completo:
+
+1. Extracción de fragmentos.
+2. Adaptación de los datos.
+3. Extracción de entidades mediante GLiNER2.
+4. Consolidación de identidades.
+5. Presentación del resultado en la terminal.
+
+La primera ejecución puede requerir la descarga del modelo GLiNER2.
+
+### 5. Procesar otro documento
+
+Para utilizar un documento diferente, modificar el diccionario `documento` dentro del archivo correspondiente:
+
+- Embargos: `production/examples/probar_embargo.py`.
+- Oficios: `production/examples/probar_oficio.py`.
+
+El campo `texto_ocr` debe contener el texto del documento jurídico que se desea procesar.
+
+Los resultados se devuelven en memoria y se muestran en la terminal. No se generan archivos CSV ni JSON automáticamente.
+
+### Integración con otros sistemas
+
+Los scripts de ejemplo están destinados a la ejecución manual y demostración del sistema.
+
+Para integrar el módulo dentro de otro sistema Python, se recomienda utilizar directamente las funciones `procesar_embargo()` y `procesar_oficio()`, tal como se explica en la siguiente sección.
 
 ## Uso
 
@@ -76,16 +200,16 @@ Cada ejecutor reutiliza su propia instancia del pipeline. GLiNER2 se inicializa 
 
 ## Configuración
 
-| Parámetro | Embargos | Oficios |
-|---|---|---|
-| Palabras clave | `palabras_clave.txt` | `palabras_clave_solicitud.txt` |
-| Contexto | `palabras_contexto.txt` | No configurado |
-| Fragmentos principales | Primero | Todos |
-| Modelo | `fastino/gliner2-multi-v1` | Igual |
-| Esquema | `schema_v7_persona_embargada_fragmentos` | `schema_v1_persona_objeto_oficio_fragmentos` |
-| Threshold general | 0.50 | 0.50 |
-| Nombre y rol | 0.50 | 0.50 |
-| DNI y CUIT/CUIL | 0.50 | 0.30 |
+| Parámetro              | Embargos                                 | Oficios                                      |
+| ---------------------- | ---------------------------------------- | -------------------------------------------- |
+| Palabras clave         | `palabras_clave.txt`                     | `palabras_clave_solicitud.txt`               |
+| Contexto               | `palabras_contexto.txt`                  | No configurado                               |
+| Fragmentos principales | Primero                                  | Todos                                        |
+| Modelo                 | `fastino/gliner2-multi-v1`               | Igual                                        |
+| Esquema                | `schema_v7_persona_embargada_fragmentos` | `schema_v1_persona_objeto_oficio_fragmentos` |
+| Threshold general      | 0.50                                     | 0.50                                         |
+| Nombre y rol           | 0.50                                     | 0.50                                         |
+| DNI y CUIT/CUIL        | 0.50                                     | 0.30                                         |
 
 El extractor utiliza ventanas de 80 caracteres anteriores y 30 posteriores, distancia máxima de corte y extensión de 50, reducción y agrupación habilitadas. Configuración centralizada en `config/fragmentos.yaml`, `experimentos.yaml`, `modelos.yaml` y `schemas.yaml`.
 
@@ -123,6 +247,10 @@ production/
 │   ├── pipeline.py
 │   ├── run_embargos.py
 │   └── run_oficios.py
+├── examples/
+│   ├── __init__.py
+│   ├── probar_embargo.py
+│   └── probar_oficio.py
 ├── tests/
 │   ├── test_*.py
 │   ├── integration/
@@ -140,22 +268,22 @@ production/
 python -m pytest production/tests -v
 ```
 
-| Componente | Aprobadas | Total |
-|---|---:|---:|
-| Configuración | 2 | 2 |
-| Extractor | 18 | 20 |
-| Adaptador | 7 | 7 |
-| Consolidación embargos | 30 | 30 |
-| Consolidación oficios | 30 | 30 |
-| Agrupación | 7 | 7 |
-| GLiNER pipeline | 26 | 26 |
-| Pipeline integral | 27 | 27 |
-| Postprocesamiento | 6 | 6 |
-| Ejecutor embargos | 11 | 11 |
-| Ejecutor oficios | 10 | 10 |
-| Esquemas | 3 | 3 |
-| Thresholds | 4 | 4 |
-| **Total** | **181** | **183** |
+| Componente             | Aprobadas |   Total |
+| ---------------------- | --------: | ------: |
+| Configuración          |         2 |       2 |
+| Extractor              |        18 |      20 |
+| Adaptador              |         7 |       7 |
+| Consolidación embargos |        30 |      30 |
+| Consolidación oficios  |        30 |      30 |
+| Agrupación             |         7 |       7 |
+| GLiNER pipeline        |        26 |      26 |
+| Pipeline integral      |        27 |      27 |
+| Postprocesamiento      |         6 |       6 |
+| Ejecutor embargos      |        11 |      11 |
+| Ejecutor oficios       |        10 |      10 |
+| Esquemas               |         3 |       3 |
+| Thresholds             |         4 |       4 |
+| **Total**              |   **181** | **183** |
 
 Ejecución conjunta final: 2.14 segundos, dos fallos conocidos del extractor. Las pruebas unitarias de inferencia utilizan modelos simulados.
 
@@ -166,22 +294,22 @@ python -m production.tests.integration.run_integracion --tipo embargos
 python -m production.tests.integration.run_integracion --tipo oficios
 ```
 
-| Tipo | Coinciden con lo esperado | Suficientes | Insuficientes | Errores |
-|---|---:|---:|---:|---:|
-| Embargos | 12/12 | 8 | 4 | 0 |
-| Oficios | 11/12 | 7 | 5 | 0 |
+| Tipo     | Coinciden con lo esperado | Suficientes | Insuficientes | Errores |
+| -------- | ------------------------: | ----------: | ------------: | ------: |
+| Embargos |                     12/12 |           8 |             4 |       0 |
+| Oficios  |                     11/12 |           7 |             5 |       0 |
 
 El caso de persona jurídica en oficios no coincidió: GLiNER2 extrajo CUIT pero no nombre, por lo que se descartó. Los casos de conflicto sintéticos verifican insuficiencia, no todas las identidades.
 
 ### Regresión histórica
 
-| Tipo / modalidad | Documentos | Coincidencia integral | Candidatos iguales | Personas iguales | Decisiones iguales | Suficientes | Errores |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Embargos, fragmentos históricos | 80 | 78 | 80 | 78 | 79 | 70 | 0 |
-| Embargos, pipeline completo | 80 | 0 | 76 | 76 | 75 | 69 | 0 |
-| Oficios, solo consolidación | 80 | 80 | 80 | 80 | 80 | 64 | 0 |
-| Oficios, fragmentos históricos | 5 | 5 | 5 | 5 | 5 | 5 | 0 |
-| Oficios, pipeline completo | 5 | 5 | 5 | 5 | 5 | 5 | 0 |
+| Tipo / modalidad                | Documentos | Coincidencia integral | Candidatos iguales | Personas iguales | Decisiones iguales | Suficientes | Errores |
+| ------------------------------- | ---------: | --------------------: | -----------------: | ---------------: | -----------------: | ----------: | ------: |
+| Embargos, fragmentos históricos |         80 |                    78 |                 80 |               78 |                 79 |          70 |       0 |
+| Embargos, pipeline completo     |         80 |                     0 |                 76 |               76 |                 75 |          69 |       0 |
+| Oficios, solo consolidación     |         80 |                    80 |                 80 |               80 |                 80 |          64 |       0 |
+| Oficios, fragmentos históricos  |          5 |                     5 |                  5 |                5 |                  5 |           5 |       0 |
+| Oficios, pipeline completo      |          5 |                     5 |                  5 |                5 |                  5 |           5 |       0 |
 
 La comparación histórica mide equivalencia con resultados previos, no exactitud contra un gold independiente. En embargos, los fragmentos del pipeline integral no coincidieron exactamente con la referencia, aunque 76/80 documentos conservaron las personas. En la regresión controlada hubo dos diferencias de consolidación asociadas a la validación local de identificadores. En oficios se validó la consolidación de los 80 documentos y se limitó la inferencia real a cinco por costo temporal. La comparación de decisiones de oficios considera estado, suficiencia y conflictos de identidad, no los nuevos campos de diagnóstico.
 
@@ -192,17 +320,17 @@ python -m production.tests.regression.run_regression_pipeline --tipo embargos --
 python -m production.tests.regression.run_regression_pipeline --tipo oficios --limite 5
 ```
 
-| Métrica | Embargos | Oficios |
-|---|---:|---:|
-| Documentos | 5 | 5 |
-| Errores | 0 | 0 |
-| Suficientes | 5 | 5 |
-| Fragmentos iguales | 0 | 5 |
-| Candidatos iguales | 5 | 5 |
-| Predicciones exactas | 0 | 5 |
-| Personas iguales | 5 | 5 |
-| Decisiones iguales | 5 | 5 |
-| Coincidencia integral | 0 | 5 |
+| Métrica               | Embargos | Oficios |
+| --------------------- | -------: | ------: |
+| Documentos            |        5 |       5 |
+| Errores               |        0 |       0 |
+| Suficientes           |        5 |       5 |
+| Fragmentos iguales    |        0 |       5 |
+| Candidatos iguales    |        5 |       5 |
+| Predicciones exactas  |        0 |       5 |
+| Personas iguales      |        5 |       5 |
+| Decisiones iguales    |        5 |       5 |
+| Coincidencia integral |        0 |       5 |
 
 Para repetir la regresión controlada usar `run_regression_gliner` en lugar de `run_regression_pipeline`; admite `--limite` y `--solo-consolidacion`. Las referencias locales deben colocarse en `tests/regression/baseline/{embargos,oficios}/` con nombres `predicciones_por_documento.json` y `consolidacion.json`. Las pruebas de integración y regresión sí generan archivos de diagnóstico bajo `tests/outputs/`.
 
