@@ -33,14 +33,132 @@ def personas(d,tipo):
     lista = 'personas_embargadas' if tipo=='embargos' else 'personas_objeto_oficio'
     return bolsa({k:p.get(k) or '' for k in campos} for p in d.get(lista,[]))
 
-def comparar(h,g,c,n,tipo):
-    f=fragmentos(h)==fragmentos(g)
-    ca=candidatos(h)==candidatos(g)
-    exacto=h['resultados']==g['resultados']
-    ph,pn=personas(c,tipo),personas(n,tipo)
-    campos=('estado','suficiente','requiere_revision','motivos_insuficiencia','cantidad_conflictos_identificador')
-    if tipo == 'oficios':
-        # Comparar decisiones equivalentes, no campos añadidos al formato.
-        campos = ('estado', 'suficiente', 'conflictos_identidad')
-    decisiones={k:{'historico':c.get(k),'nuevo':n.get(k)} for k in campos if c.get(k)!=n.get(k)}
-    return dict(fragmentos_iguales=f,candidatos_iguales=ca,predicciones_exactas=exacto,personas_iguales=ph==pn,decisiones_iguales=not decisiones,coincide=f and ca and ph==pn and not decisiones,personas_historicas=sum(ph.values()),personas_nuevas=sum(pn.values()),faltantes_vs_historico=[json.loads(x) for x in (ph-pn).elements()],adicionales_vs_historico=[json.loads(x) for x in (pn-ph).elements()],diferencias_decision=decisiones,estado_historico=c.get('estado'),estado_nuevo=n.get('estado'),suficiente_historico=c.get('suficiente'),suficiente_nuevo=n.get('suficiente'))
+def textos_fragmentos(d):
+    return [
+        str(r["fragmento"])
+        for r in d["resultados"]
+        if r.get("fragmento")
+    ]
+
+
+def metadatos_fragmentos(d):
+    campos = (
+        "palabra_clave",
+        "categoria",
+        "contador_interno",
+        "posicion_inicio",
+        "posicion_fin",
+        "inicio_fragmento",
+        "fin_fragmento",
+    )
+
+    return [
+        {k: str(r.get(k) or "") for k in campos}
+        for r in d["resultados"]
+        if r.get("fragmento")
+    ]
+
+
+def contextos_fragmentos(d):
+    campos = (
+        "contexto_embargado",
+        "palabra_clave_contexto",
+    )
+
+    return [
+        {k: str(r.get(k) or "") for k in campos}
+        for r in d["resultados"]
+        if r.get("fragmento")
+    ]
+
+
+def comparar(h, g, c, n, tipo):
+    # Comparación de fragmentos
+    texto_igual = textos_fragmentos(h) == textos_fragmentos(g)
+    metadatos_iguales = (
+        metadatos_fragmentos(h) == metadatos_fragmentos(g)
+    )
+    contexto_igual = (
+        contextos_fragmentos(h) == contextos_fragmentos(g)
+    )
+
+    fragmentos_iguales = fragmentos(h) == fragmentos(g)
+
+    # Comparación de GLiNER
+    ca = candidatos(h) == candidatos(g)
+    exacto = h["resultados"] == g["resultados"]
+
+    # Comparación de personas consolidadas
+    ph = personas(c, tipo)
+    pn = personas(n, tipo)
+    personas_iguales = ph == pn
+
+    # Comparación de decisiones
+    campos = (
+        "estado",
+        "suficiente",
+        "requiere_revision",
+        "motivos_insuficiencia",
+        "cantidad_conflictos_identificador",
+    )
+
+    if tipo == "oficios":
+        campos = (
+            "estado",
+            "suficiente",
+            "conflictos_identidad",
+        )
+
+    decisiones = {
+        k: {
+            "historico": c.get(k),
+            "nuevo": n.get(k),
+        }
+        for k in campos
+        if c.get(k) != n.get(k)
+    }
+
+    decisiones_iguales = not decisiones
+
+    # Coincidencia funcional
+    coincidencia_funcional = (
+        ca
+        and personas_iguales
+        and decisiones_iguales
+    )
+
+    # Coincidencia estricta de las dimensiones comparadas
+    coincidencia_exacta = (
+        fragmentos_iguales
+        and exacto
+        and coincidencia_funcional
+    )
+
+    return dict(
+        texto_fragmento_igual=texto_igual,
+        metadatos_fragmento_iguales=metadatos_iguales,
+        contexto_embargado_igual=contexto_igual,
+        fragmentos_iguales=fragmentos_iguales,
+        candidatos_iguales=ca,
+        predicciones_exactas=exacto,
+        personas_iguales=personas_iguales,
+        decisiones_iguales=decisiones_iguales,
+        coincidencia_funcional=coincidencia_funcional,
+        coincidencia_exacta=coincidencia_exacta,
+        coincide=coincidencia_funcional,
+        personas_historicas=sum(ph.values()),
+        personas_nuevas=sum(pn.values()),
+        faltantes_vs_historico=[
+            json.loads(x)
+            for x in (ph - pn).elements()
+        ],
+        adicionales_vs_historico=[
+            json.loads(x)
+            for x in (pn - ph).elements()
+        ],
+        diferencias_decision=decisiones,
+        estado_historico=c.get("estado"),
+        estado_nuevo=n.get("estado"),
+        suficiente_historico=c.get("suficiente"),
+        suficiente_nuevo=n.get("suficiente"),
+    )

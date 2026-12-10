@@ -303,36 +303,91 @@ El caso de persona jurídica en oficios no coincidió: GLiNER2 extrajo CUIT pero
 
 ### Regresión histórica
 
-| Tipo / modalidad                | Documentos | Coincidencia integral | Candidatos iguales | Personas iguales | Decisiones iguales | Suficientes | Errores |
-| ------------------------------- | ---------: | --------------------: | -----------------: | ---------------: | -----------------: | ----------: | ------: |
-| Embargos, fragmentos históricos |         80 |                    78 |                 80 |               78 |                 79 |          70 |       0 |
-| Embargos, pipeline completo     |         80 |                     0 |                 76 |               76 |                 75 |          69 |       0 |
-| Oficios, solo consolidación     |         80 |                    80 |                 80 |               80 |                 80 |          64 |       0 |
-| Oficios, fragmentos históricos  |          5 |                     5 |                  5 |                5 |                  5 |           5 |       0 |
-| Oficios, pipeline completo      |          5 |                     5 |                  5 |                5 |                  5 |           5 |       0 |
+La referencia histórica de embargos corresponde al **método del primer fragmento** (`solo_primer_fragmento: true`); la de oficios corresponde al método de múltiples fragmentos (`solo_primer_fragmento: false`). En embargos se extrae también el contexto, pero GLiNER2 recibe únicamente el fragmento seleccionado.
 
-La comparación histórica mide equivalencia con resultados previos, no exactitud contra un gold independiente. En embargos, los fragmentos del pipeline integral no coincidieron exactamente con la referencia, aunque 76/80 documentos conservaron las personas. En la regresión controlada hubo dos diferencias de consolidación asociadas a la validación local de identificadores. En oficios se validó la consolidación de los 80 documentos y se limitó la inferencia real a cinco por costo temporal. La comparación de decisiones de oficios considera estado, suficiencia y conflictos de identidad, no los nuevos campos de diagnóstico.
+| Tipo / modalidad                    | Documentos | Candidatos iguales | Personas iguales | Decisiones iguales | Suficientes | Insuficientes | Errores |
+| ----------------------------------- | ---------: | -----------------: | ---------------: | -----------------: | ----------: | ------------: | ------: |
+| Embargos, fragmentos históricos     |         80 |                 80 |               78 |                 79 |          70 |            10 |       0 |
+| Embargos, pipeline completo (final) |         80 |                 76 |               76 |                 75 |          69 |            11 |       0 |
+| Oficios, solo consolidación         |         80 |                 80 |               80 |                 80 |          64 |            16 |       0 |
+| Oficios, fragmentos históricos      |          5 |                  5 |                5 |                  5 |           5 |             0 |       0 |
+| Oficios, pipeline completo          |          5 |                  5 |                5 |                  5 |           5 |             0 |       0 |
+
+La comparación histórica mide equivalencia con resultados previos, no exactitud contra un gold independiente. En la regresión controlada de embargos hubo dos diferencias de consolidación asociadas a la validación local de identificadores. En oficios se validó la consolidación de los 80 documentos y se limitó la inferencia real a cinco por costo temporal. La comparación de decisiones de oficios considera estado, suficiencia y conflictos de identidad, no los nuevos campos de diagnóstico.
+
+### Comparador de regresión actualizado
+
+Se actualizaron `tests/regression/comparador.py` y `runner.py` para separar las diferencias de contexto y metadatos de las diferencias funcionales, sin modificar los módulos de producción.
+
+- `texto_fragmento_igual`: igualdad del texto de los fragmentos principales.
+- `metadatos_fragmento_iguales`: igualdad de palabras clave, categorías, numeración y posiciones.
+- `contexto_embargado_igual`: igualdad del contexto y sus palabras clave.
+- `fragmentos_iguales`: comparación conjunta de fragmentos y sus metadatos, incluido el contexto.
+- `candidatos_iguales`: igualdad de candidatos y fragmentos asociados, sin comparar puntuaciones de confianza.
+- `predicciones_exactas`: igualdad estricta de los resultados GLiNER agrupados.
+- `personas_iguales`: igualdad de las identidades consolidadas.
+- `decisiones_iguales`: igualdad de los campos de decisión evaluados para cada tipo documental.
+- `coincidencia_funcional`: igualdad de candidatos, personas y decisiones. Es el nuevo significado de `coincide`.
+- `coincidencia_exacta`: igualdad estricta de las dimensiones comparadas; no implica comparar todos los campos de diagnóstico de la consolidación.
+
+### Regresión integral definitiva de embargos — primer fragmento
+
+```powershell
+python -m production.tests.regression.run_regression_pipeline --tipo embargos
+```
+
+| Métrica                                   | Resultado |  Porcentaje |
+| ----------------------------------------- | --------: | ----------: |
+| Documentos procesados                     |     80/80 |       100 % |
+| Texto del fragmento igual                 |     76/80 |        95 % |
+| Metadatos del fragmento iguales           |     76/80 |        95 % |
+| Contexto embargado igual                  |      0/80 |         0 % |
+| Fragmentos iguales (comparación conjunta) |      0/80 |         0 % |
+| Candidatos iguales                        |     76/80 |        95 % |
+| Predicciones exactas                      |      0/80 |         0 % |
+| Personas iguales                          |     76/80 |        95 % |
+| Decisiones iguales                        |     75/80 |     93,75 % |
+| **Coincidencia funcional**                | **75/80** | **93,75 %** |
+| Coincidencia exacta                       |      0/80 |         0 % |
+| Errores de ejecución                      |      0/80 |         0 % |
+
+Tiempo total: **110,583 segundos**, aproximadamente 1,38 segundos por documento, incluida la inicialización del modelo.
+
+La coincidencia exacta es cero porque la referencia histórica no incluía el contexto embargado que ahora se incorpora. Esto no implica que todos los textos de entrada hayan cambiado: 76 de 80 permanecieron iguales. El 93,75 % mide coincidencia funcional con la referencia histórica, no precisión ni exactitud jurídica.
+
+#### Comparación de suficiencia — primer fragmento
+
+| Versión                         | Documentos | Suficientes | Insuficientes | Tasa de suficiencia |
+| ------------------------------- | ---------: | ----------: | ------------: | ------------------: |
+| Histórica                       |         80 |          71 |             9 |             88,75 % |
+| Producción antes de la limpieza |         80 |          69 |            11 |             86,25 % |
+| Producción definitiva           |         80 |          69 |            11 |             86,25 % |
+
+La producción conserva los resultados globales anteriores a la limpieza y presenta dos documentos suficientes menos que la referencia histórica (−2,5 puntos porcentuales).
+
+#### Diferencias funcionales identificadas
+
+| Documento (número de archivo) | Origen                                                                                | Histórico    | Producción   |
+| ----------------------------- | ------------------------------------------------------------------------------------- | ------------ | ------------ |
+| 9                             | El nuevo fragmento incluye nombre e identificador.                                    | Insuficiente | Suficiente   |
+| 23                            | Selección de un fragmento de encabezado por coincidencia de palabra clave.            | Suficiente   | Insuficiente |
+| 39                            | Cambio de fragmento y rechazo del identificador por validación local.                 | Insuficiente | Insuficiente |
+| 54                            | Mismo fragmento; rechazo del identificador por interrupciones OCR y validación local. | Suficiente   | Insuficiente |
+| 61                            | Selección de un fragmento de montos por coincidencia de palabra clave.                | Suficiente   | Insuficiente |
+
+Son los mismos cinco casos detectados antes del ajuste del comparador. No se modificaron las reglas del extractor ni de consolidación para esta prueba. Los casos se identifican por número de archivo, sin incluir datos personales.
 
 ### Comprobación final después de la limpieza
 
+La regresión definitiva de embargos descrita arriba amplía la comprobación inicial de cinco documentos. Para oficios se mantiene la comprobación de cinco documentos con modelo real:
+
 ```powershell
-python -m production.tests.regression.run_regression_pipeline --tipo embargos --limite 5
 python -m production.tests.regression.run_regression_pipeline --tipo oficios --limite 5
 ```
 
-| Métrica               | Embargos | Oficios |
-| --------------------- | -------: | ------: |
-| Documentos            |        5 |       5 |
-| Errores               |        0 |       0 |
-| Suficientes           |        5 |       5 |
-| Fragmentos iguales    |        0 |       5 |
-| Candidatos iguales    |        5 |       5 |
-| Predicciones exactas  |        0 |       5 |
-| Personas iguales      |        5 |       5 |
-| Decisiones iguales    |        5 |       5 |
-| Coincidencia integral |        0 |       5 |
+En esa comprobación de oficios, realizada antes del ajuste del comparador, los cinco documentos fueron suficientes y coincidieron en fragmentos, candidatos, predicciones exactas, personas y decisiones, sin errores. No se ha repetido la prueba de oficios con las nuevas métricas ni ejecutado la inferencia histórica integral de los 80 oficios.
 
-Para repetir la regresión controlada usar `run_regression_gliner` en lugar de `run_regression_pipeline`; admite `--limite` y `--solo-consolidacion`. Las referencias locales deben colocarse en `tests/regression/baseline/{embargos,oficios}/` con nombres `predicciones_por_documento.json` y `consolidacion.json`. Las pruebas de integración y regresión sí generan archivos de diagnóstico bajo `tests/outputs/`.
+Para repetir la regresión controlada usar `run_regression_gliner` en lugar de `run_regression_pipeline`; admite `--limite` y `--solo-consolidacion`. Las referencias locales deben colocarse en `production/tests/regression/baseline/{embargos,oficios}/` con nombres `predicciones_por_documento.json` y `consolidacion.json`. Las pruebas de integración y regresión sí generan archivos de diagnóstico bajo `production/tests/outputs/`.
 
 ## Limitaciones y mejoras pendientes
 

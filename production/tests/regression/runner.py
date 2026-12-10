@@ -1,6 +1,7 @@
 import argparse,csv,json,time,traceback
 from pathlib import Path
 from datetime import datetime
+from typing import Any
 from .comparador import clave,indice,comparar
 
 ROOT=Path(__file__).resolve().parent
@@ -41,7 +42,8 @@ def main(modo):
     filas=[]; detalles=[]; pred=[]; cons=[]; extr=[]; inicio=time.perf_counter()
     seleccion=list(H.items())[:args.limite]
     for k,d in seleccion:
-        t=time.perf_counter(); fila={'id':k[0],'numero_archivo':k[1]}
+        t = time.perf_counter()
+        fila: dict[str, Any] = {'id': k[0], 'numero_archivo': k[1]}
         try:
             if modo=='consolidacion':
                 g=d; n=pipe.consolidar(g)
@@ -66,10 +68,31 @@ def main(modo):
             fila.update(coincide=False,error=traceback.format_exc())
         fila['segundos']=round(time.perf_counter()-t,3); filas.append(fila)
         guardar(out/'avance.json',filas)
-        print(f"{k[1]} | coincide={fila['coincide']} | {fila['segundos']} s",flush=True)
-    resumen={'tipo':tipo,'modo':modo,'total':len(seleccion),'coinciden':sum(f['coincide'] for f in filas),'errores':sum(bool(f['error']) for f in filas),'suficientes':sum(bool(x['suficiente']) for x in cons),'insuficientes':sum(not x['suficiente'] for x in cons),'segundos':round(time.perf_counter()-inicio,3)}
-    for key in ('fragmentos_iguales','candidatos_iguales','predicciones_exactas','personas_iguales','decisiones_iguales'): resumen[key]=sum(f.get(key,False) for f in filas)
-    for name,value in [('resumen',resumen),('predicciones_por_documento',pred),('consolidacion',cons),('fragmentos',extr),('diferencias',[f for f in filas if not f['coincide'] or not f.get('predicciones_exactas')]),('suficientes',[x for x in cons if x['suficiente']]),('insuficientes',[x for x in cons if not x['suficiente']])]: guardar(out/f'{name}.json',value)
+        print(
+            f"{k[1]} | "
+            f"fragmento={fila.get('texto_fragmento_igual', False)} | "
+            f"personas={fila.get('personas_iguales', False)} | "
+            f"decision={fila.get('decisiones_iguales', False)} | "
+            f"funcional={fila.get('coincidencia_funcional', False)} | "
+            f"{fila['segundos']} s",
+            flush=True,
+        )
+    resumen: dict[str, Any] = {'tipo':tipo,'modo':modo,'total':len(seleccion),'coinciden':sum(f['coincide'] for f in filas),'errores':sum(bool(f['error']) for f in filas),'suficientes':sum(bool(x['suficiente']) for x in cons),'insuficientes':sum(not x['suficiente'] for x in cons),'segundos':round(time.perf_counter()-inicio,3)}
+    metricas = (
+        "texto_fragmento_igual",
+        "metadatos_fragmento_iguales",
+        "contexto_embargado_igual",
+        "fragmentos_iguales",
+        "candidatos_iguales",
+        "predicciones_exactas",
+        "personas_iguales",
+        "decisiones_iguales",
+        "coincidencia_funcional",
+        "coincidencia_exacta",
+    )
+    for key in metricas:
+        resumen[key] = sum(f.get(key, False) for f in filas)
+    for name,value in [('resumen',resumen),('predicciones_por_documento',pred),('consolidacion',cons),('fragmentos',extr),('diferencias',[f for f in filas if not f.get('coincidencia_exacta', False)]),('suficientes',[x for x in cons if x['suficiente']]),('insuficientes',[x for x in cons if not x['suficiente']])]: guardar(out/f'{name}.json',value)
     campos=list(dict.fromkeys(k for f in filas for k in f))
     with (out/'comparacion.csv').open('w',encoding='utf-8-sig',newline='') as fp:
         w=csv.DictWriter(fp,fieldnames=campos); w.writeheader(); w.writerows({k:json.dumps(v,ensure_ascii=False) if isinstance(v,(list,dict)) else v for k,v in f.items()} for f in filas)
