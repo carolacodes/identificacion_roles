@@ -80,32 +80,40 @@ def _load_gliner2(
     Se usa AutoExtractor cuando es posible.
     """
     try:
-        from gliner2 import AutoExtractor
+        import gliner2
     except ImportError as exc:
         raise ModelLoaderError(
             "No se pudo importar gliner2. "
-            "Instalá las dependencias con: pip install -r requirements.txt"
+            "Instalá las dependencias con: pip install -r production/requirements.txt. "
+            f"Detalle: {exc}"
         ) from exc
 
-    try:
-        return AutoExtractor.from_pretrained(
-            model_id,
-            map_location=device,
-        )
-
-    except Exception as auto_error:
-        # Fallback útil para checkpoints span/legacy.
+    auto_error: Exception | None = None
+    auto_cls = getattr(gliner2, "AutoExtractor", None)
+    if auto_cls is not None:
         try:
-            from gliner2 import GLiNER2
-
-            return GLiNER2.from_pretrained(
+            return auto_cls.from_pretrained(
                 model_id,
                 map_location=device,
             )
+        except Exception as exc:
+            auto_error = exc
 
-        except Exception as fallback_error:
-            raise ModelLoaderError(
-                f"No se pudo cargar el modelo GLiNER2 '{model_id}'. "
-                f"AutoExtractor: {auto_error}. "
-                f"GLiNER2 fallback: {fallback_error}"
-            ) from fallback_error
+    # Fallback útil para checkpoints span/legacy o versiones sin AutoExtractor.
+    try:
+        from gliner2 import GLiNER2
+
+        return GLiNER2.from_pretrained(
+            model_id,
+            map_location=device,
+        )
+    except Exception as fallback_error:
+        auto_detail = (
+            str(auto_error) if auto_error is not None
+            else "AutoExtractor no está disponible"
+        )
+        raise ModelLoaderError(
+            f"No se pudo cargar el modelo GLiNER2 '{model_id}'. "
+            f"AutoExtractor: {auto_detail}. "
+            f"GLiNER2 fallback: {fallback_error}"
+        ) from fallback_error

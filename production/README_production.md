@@ -38,7 +38,7 @@ La solución separa las responsabilidades de cada componente y conserva el extra
 | `fragment_extractor.py`                   | Integrar y ejecutar el extractor original de fragmentos.                                          |
 | `fragment_adapter.py`                     | Adaptar los fragmentos al formato de entrada de GLiNER2.                                          |
 | `data_loader.py`                          | Definir la estructura de entrada `InputRecord`.                                                   |
-| `model_loader.py`                         | Cargar el modelo de IA.                                                                           |
+| `model_loader.py`                         | Cargar el modelo de IA mediante `AutoExtractor`, con fallback a `GLiNER2`.                        |
 | `schema_builder.py`                       | Construir los esquemas de extracción.                                                             |
 | `thresholds.py`                           | Aplicar los umbrales de confianza configurados.                                                   |
 | `inference.py`                            | Ejecutar la inferencia del modelo.                                                                |
@@ -100,7 +100,57 @@ Para ejecutar pruebas:
 python -m pip install -r production/requirements-dev.txt
 ```
 
-Dependencias directas de producción: `gliner2[local]`, `PyYAML`. Desarrollo: `pytest`. El modelo `fastino/gliner2-multi-v1` puede requerir descarga inicial. Se utiliza CPU por defecto. La instalación reducida aún no fue comprobada en un entorno virtual limpio; `pip check` no detectó conflictos en el entorno existente.
+Dependencias directas de producción (`requirements.txt`):
+
+```text
+gliner2[local]==2.0.0
+PyYAML
+```
+
+Dependencias de desarrollo (`requirements-dev.txt`):
+
+```text
+-r requirements.txt
+pytest
+```
+
+El modelo `fastino/gliner2-multi-v1` puede requerir descarga inicial. Se utiliza CPU por defecto.
+
+### Carga del modelo y compatibilidad
+
+`model_loader.py` importa el paquete `gliner2` y comprueba si `AutoExtractor` está disponible. Si esta clase no existe o falla su carga, intenta `GLiNER2.from_pretrained`. Si ambos mecanismos fallan, informa el error mediante `ModelLoaderError`. El dispositivo configurado se transmite a ambos métodos mediante `map_location`.
+
+Se fija GLiNER2 en 2.0.0, versión validada con el modelo real. El fallback se comprobó mediante pruebas unitarias simuladas; esto no certifica compatibilidad real con GLiNER2 1.3.x.
+
+### Validación en un entorno virtual limpio
+
+El 10/12/2026 se creó un entorno independiente con Windows y Python 3.13.1, sin modificar el entorno original:
+
+```powershell
+py -3.13 -m venv C:\venvs\identroles_clean
+& "C:\venvs\identroles_clean\Scripts\Activate.ps1"
+python -m pip install --upgrade pip
+python -m pip install -r production/requirements.txt
+python -m pip check
+python -m production.examples.probar_embargo
+python -m production.examples.probar_oficio
+python -m pip install -r production/requirements-dev.txt
+python -m pytest production/tests -v
+```
+
+| Dependencia  | Versión instalada y probada |
+| ------------ | --------------------------- |
+| Python       | 3.13.1                      |
+| GLiNER2      | 2.0.0                       |
+| PyYAML       | 6.0.4                       |
+| PyTorch      | 2.15.0                      |
+| Transformers | 4.57.6                      |
+| PEFT         | 0.22.0                      |
+| pytest       | 9.2.0                       |
+
+`pip check` no detectó conflictos. Ambas clases de carga estaban disponibles. Los ejemplos reales de embargos y oficios finalizaron con `RESUELTO`, `suficiente=True`, una persona identificada y sin revisión manual. Las puntuaciones de confianza coincidieron con las del entorno original.
+
+Las 198 pruebas unitarias reprodujeron los resultados del entorno original: 196 aprobadas y dos fallos conocidos del extractor. Tiempo: 2,87 segundos. La prueba valida las dependencias en Windows con Python 3.13.1; puede haberse reutilizado la caché del modelo. Las versiones transitivas de la tabla son las observadas, no restricciones adicionales de instalación.
 
 ## Guía rápida de ejecución
 
@@ -252,6 +302,7 @@ production/
 │   ├── probar_embargo.py
 │   └── probar_oficio.py
 ├── tests/
+│   ├── test_model_loader.py
 │   ├── test_*.py
 │   ├── integration/
 │   └── regression/
@@ -277,15 +328,18 @@ python -m pytest production/tests -v
 | Consolidación oficios  |        30 |      30 |
 | Agrupación             |         7 |       7 |
 | GLiNER pipeline        |        26 |      26 |
+| Carga del modelo       |        15 |      15 |
 | Pipeline integral      |        27 |      27 |
 | Postprocesamiento      |         6 |       6 |
 | Ejecutor embargos      |        11 |      11 |
 | Ejecutor oficios       |        10 |      10 |
 | Esquemas               |         3 |       3 |
 | Thresholds             |         4 |       4 |
-| **Total**              |   **181** | **183** |
+| **Total**              |   **196** | **198** |
 
-Ejecución conjunta final: 2.14 segundos, dos fallos conocidos del extractor. Las pruebas unitarias de inferencia utilizan modelos simulados.
+Ejecución conjunta en el entorno limpio: 2,87 segundos, 196/198 pruebas aprobadas (98,99 %), dos fallos conocidos del extractor y ningún fallo nuevo respecto al entorno original. Las pruebas unitarias de inferencia utilizan modelos simulados.
+
+Las 15 pruebas de `test_model_loader.py` cubren carga mediante AutoExtractor, ausencia o fallo de AutoExtractor, fallback, fallo de ambos mecanismos, ausencia del paquete, modelo deshabilitado, identificador nulo o vacío, arquitectura no soportada y transmisión del dispositivo CPU/GPU o predeterminado. La GPU se comprueba mediante simulación, no mediante inferencia real.
 
 ### Integración con modelo real (casos sintéticos)
 
@@ -394,8 +448,8 @@ Para repetir la regresión controlada usar `run_regression_gliner` en lugar de `
 1. **Recorte del extractor:** dos pruebas (`test_multiples_fragmentos` de embargos y oficios) fallan porque el ajuste de límites puede excluir la palabra clave y el identificador. Ejemplo sintético: `JUAN CARLOS PEREZ, DNI 30123456.\n` seguido de texto neutral repetido; el primer fragmento obtenido es `Texto neutral. Texto neutral.`. Se conserva el extractor original. Se recomienda al responsable verificar la invariante `inicio_fragmento <= posicion_inicio < posicion_fin <= fin_fragmento` y preservar la coincidencia al ajustar límites.
 2. **Embargos:** la validación local de identificadores puede rechazar asociaciones válidas cuando hay separadores o interrupciones OCR. La selección del primer fragmento puede omitir personas presentes en otros fragmentos.
 3. **Oficios:** la consolidación actual puede aceptar identificadores alejados, no fusiona necesariamente grupos con DNI y CUIT compatibles y descarta candidatos sin identificador válido. La detección de conflictos se centra en DNI. Se conservó la lógica validada y se enriquecieron las evidencias y motivos de insuficiencia.
-4. **Modelo:** la advertencia de SDPA en DeBERTa activa el fallback a `eager`; no impidió las ejecuciones realizadas. La velocidad de inferencia en CPU depende del documento; oficios fue más lento en las pruebas.
-5. **Alcance:** no se validaron concurrencia, instalación limpia, rendimiento bajo carga ni inferencia histórica completa de los 80 oficios. La salida final de integración aún debe acordarse. Los resultados no sustituyen revisión humana en decisiones jurídicas.
+4. **Modelo:** la advertencia de SDPA en DeBERTa activa el fallback a `eager`; no impidió las ejecuciones realizadas. También se observaron advertencias no bloqueantes de PEFT sobre el futuro soporte de Transformers y de PyTorch sobre `torch.jit.script`. No se actualizaron dependencias para silenciarlas: GLiNER2 2.0.0 requiere Transformers >=4.38 y <5. La velocidad de inferencia en CPU depende del documento; oficios fue más lento en las pruebas.
+5. **Alcance:** no se validaron concurrencia, rendimiento bajo carga, otros sistemas operativos, descarga del modelo con caché vacía, compatibilidad real con GLiNER2 1.3.x ni inferencia histórica completa de los 80 oficios. La instalación limpia sí fue validada en Windows con Python 3.13.1. La salida final de integración aún debe acordarse. Los resultados no sustituyen revisión humana en decisiones jurídicas.
 
 ## Privacidad y control de versiones
 
@@ -403,4 +457,4 @@ No incorporar documentos legales históricos ni resultados con datos personales 
 
 ## Estado
 
-Implementación funcional validada en el entorno existente, con las limitaciones documentadas. No se requiere modificar el código para reproducir el flujo probado; queda pendiente la definición del contrato definitivo de salida y la validación del entorno de despliegue.
+Implementación funcional validada en el entorno original y en un entorno virtual limpio con Windows, Python 3.13.1 y GLiNER2 2.0.0, con las limitaciones documentadas. Las pruebas históricas descritas corresponden a las ejecuciones previas al ajuste del cargador; tras ese ajuste se repitieron las pruebas unitarias y los dos ejemplos reales, no los lotes históricos. No se requiere modificar el código para reproducir el flujo probado; queda pendiente la definición del contrato definitivo de salida y la validación del entorno de despliegue.
