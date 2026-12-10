@@ -1,0 +1,76 @@
+experiments:
+  # ============================================================
+  # PRODUCCION - EMBARGOS
+  # ============================================================
+  embargos:
+    run_name: embargos
+
+    model: gliner2_multi
+    schema: schema_v7_persona_embargada_fragmentos
+
+    input_mode: fragmentos
+    text_column: fragmento
+
+    threshold: 0.50
+
+    field_thresholds:
+      nombre_embargado: 0.50
+      dni_embargado: 0.50
+      cuit_cuil_embargado: 0.50
+      rol_embargado: 0.50
+
+    #filters:
+    #categoria:
+    #- Datos_Embargado
+
+    metadata_columns:
+      - numero_archivo
+      - id
+      - nombre
+      - contador_interno
+      - palabra_clave
+      - cantidad_palabras_clave
+      - categoria
+      - posicion_inicio
+      - posicion_fin
+      - inicio_fragmento
+      - fin_fragmento
+      - contexto_embargado
+      - palabra_clave_contexto
+      - texto_completo
+
+  # ============================================================
+  # PRODUCCION - OFICIOS
+  # ============================================================
+  oficios:
+    run_name: oficios
+
+    model: gliner2_multi
+    schema: schema_v1_persona_objeto_oficio_fragmentos
+
+    input_mode: fragmentos
+    text_column: fragmento
+
+    threshold: 0.50
+
+    field_thresholds:
+      nombre_persona: 0.50
+      dni_persona: 0.30
+      cuit_cuil_persona: 0.30
+      rol_persona: 0.50
+
+    metadata_columns:
+      - numero_archivo
+      - id
+      - nombre
+      - contador_interno
+      - palabra_clave
+      - cantidad_palabras_clave
+      - categoria
+      - posicion_inicio
+      - posicion_fin
+      - inicio_fragmento
+      - fin_fragmento
+      - contexto_embargado
+      - palabra_clave_contexto
+      - texto_completo

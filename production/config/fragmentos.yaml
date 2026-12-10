@@ -1,0 +1,64 @@
+# ============================================================
+# CONFIGURACIONES DE EXTRACCIÓN DE FRAGMENTOS - PRODUCCIÓN
+# ============================================================
+
+fragmentos:
+  # ==========================================================
+  # EMBARGOS - PRIMER FRAGMENTO
+  # ==========================================================
+  embargos:
+    # Archivos de configuración del extractor
+    palabras_clave: palabras_clave.txt
+    palabras_reduccion: reduccion.txt
+    palabras_contexto: palabras_contexto.txt
+
+    # Configuración de ventanas
+    chars_antes: 80
+    chars_despues: 30
+
+    # Configuración de corte
+    max_distancia_corte: 50
+    simbolos_corte:
+      - ".\n"
+      - "fin"
+
+    # Configuración de extensión
+    max_distancia_extension: 50
+    delimitadores_extension:
+      - ". "
+      - "\n"
+
+    # Procesamiento de fragmentos
+    habilitar_reduccion: true
+    habilitar_agrupacion: true
+    solo_primer_fragmento: true
+
+  # ==========================================================
+  # OFICIOS - TODOS LOS FRAGMENTOS DE SOLICITUD
+  # ==========================================================
+  oficios:
+    # Archivos de configuración del extractor
+    palabras_clave: palabras_clave_solicitud.txt
+    palabras_reduccion: reduccion.txt
+    palabras_contexto: null
+
+    # Configuración de ventanas
+    chars_antes: 80
+    chars_despues: 30
+
+    # Configuración de corte
+    max_distancia_corte: 50
+    simbolos_corte:
+      - ".\n"
+      - "fin"
+
+    # Configuración de extensión
+    max_distancia_extension: 50
+    delimitadores_extension:
+      - ". "
+      - "\n"
+
+    # Procesamiento de fragmentos
+    habilitar_reduccion: true
+    habilitar_agrupacion: true
+    solo_primer_fragmento: false
